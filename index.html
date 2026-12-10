@@ -288,7 +288,7 @@ function tgtHtml(){
   if(S.goal=='musculo'&&!t.down)x+=' Subir despacio asegura que la mayor parte sea músculo y no grasa.';
   return x+'</p>';
 }
-function parseSteps(t){const m=String(t).match(/pasos?\s*[=:]\s*([\d.,]+)/i);if(!m)return 0;return parseInt(m[1].replace(/[.,]\d{1,2}$/,'').replace(/[.,]/g,''))||0}
+function parseSteps(t){const m=String(t).match(/pasos?\s*[=:]([\d.,\s]+)/i);if(!m)return 0;return Math.max(0,...m[1].trim().split(/\s+/).map(x=>parseInt(x.replace(/[.,]\d{1,2}$/,'').replace(/[.,]/g,''),10)||0))}
 function saveSteps(n){S.steps=S.steps||{};S.steps[today()]=n;save();renderAct();renderLog()}
 const stepGoal=()=>({musculo:8000,grasa:10000,peso:12000})[S.goal]||10000;
 function todayBurn(){
@@ -672,7 +672,7 @@ function renderBody(){
     k.onclick=()=>{B.splice(i,1);S.body=B;save();renderBody();renderReco()};d.append(a,k);h.appendChild(d)});
 }
 function addBody(e){const n=v=>{const x=parseFloat(v);return isFinite(x)?x:0};
-  const w=n(e.w);if(w<20||w>400)return false;
+  const w=Math.round(n(e.w)*10)/10;if(w<20||w>400)return false;
   let fat=n(e.fat);const l=n(e.l);if(fat>0&&fat<1)fat*=100;if(!fat&&l&&l<w)fat=(1-l/w)*100;
   S.body=(S.body||[]).filter(x=>x.d!=(e.d||today())).concat({d:e.d||today(),w,fat:+fat.toFixed(1)}).sort((a,b)=>a.d<b.d?-1:1);return true}
 function afterBody(){const L=S.body[S.body.length-1];S.wt=L.w;calcKcal();save();renderBody();renderLog();renderReco()}
@@ -688,7 +688,7 @@ $('bcsv').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   $('bins').textContent=ok?'Importé '+ok+' mediciones.':'No pude leer ese archivo. Revisa que sea el CSV de Renpho.';e.target.value=''};
 $('bhk').onclick=()=>{$('bhkbox').classList.toggle('hide');$('bhkt').focus()};
 $('bhkok').onclick=()=>{const raw=$('bhkt').value,st=parseSteps(raw);if(st)saveSteps(st);
-  const t=raw.replace(/pasos?\s*[=:]\s*[\d.,]+/ig,' ').replace(/,/g,'.'),g=k=>{const m=t.match(new RegExp(k+'\\s*[=:]\\s*([\\d.]+)','i'));return m?parseFloat(m[1]):0};
+  const t=raw.replace(/pasos?\s*[=:][\d.,\s]+/ig,' ').replace(/,/g,'.'),g=k=>{const m=t.match(new RegExp(k+'\\s*[=:]\\s*([\\d.]+)','i'));return m?parseFloat(m[1]):0};
   let w=g('peso'),f=g('grasa'),l=g('magra');
   if(!w){const n=(t.match(/\d+(\.\d+)?/g)||[]).map(parseFloat);w=n[0]||0;if(n.length==2)l=n[1];else{f=n[1]||0;l=n[2]||0}}
   if(addBody({w,fat:f,l})){$('bhkt').value='';$('bhkbox').classList.add('hide');afterBody();const L=S.body[S.body.length-1];
