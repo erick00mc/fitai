@@ -77,6 +77,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <body>
 <div id="v-rut">
 <h1>💪 Tu rutina</h1><p class="sub" id="fecha" style="font-weight:600;color:var(--tx);font-size:15px;margin-bottom:2px"></p><p class="sub" id="hoytxt"></p>
+<div id="bkban"></div>
 <div id="actv"></div>
 <div class="card">
 <label>¿Qué quieres lograr?</label><div class="chips goals" id="goal"></div>
@@ -142,8 +143,11 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <button class="ghost" id="keysave">Guardar clave</button>
 </div>
 <div class="card"><h2>Respaldo</h2>
-<p class="note">Para pasar tus datos a otro enlace o teléfono: copia el respaldo aquí y pégalo en la otra app.</p>
-<button class="ghost" id="bk">📤 Ver mi respaldo</button> · <button class="ghost" id="rs">📥 Restaurar</button>
+<p class="note" id="bkinfo"></p>
+<button class="main" id="bkfile">💾 Guardar respaldo (iCloud / Archivos)</button>
+<input type="file" id="rsfile" accept=".json,application/json,text/plain" class="hide">
+<button class="ghost" id="rsf">📂 Restaurar desde un archivo</button><br>
+<button class="ghost" id="bk">📤 Ver respaldo como texto</button> · <button class="ghost" id="rs">📥 Restaurar desde texto</button>
 <textarea id="bkt" rows="4" class="hide" style="margin-top:8px"></textarea>
 <button class="main hide" id="rsok">Restaurar este respaldo</button>
 <p class="note" id="bkmsg"></p>
@@ -151,6 +155,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 </div>
 
 <div id="sheet" class="sheet hide"><div id="shc"></div></div>
+<div id="onb" class="sheet hide"><div id="onc" style="max-width:528px;margin:0 auto"></div></div>
 <button id="pill" class="pill hide"></button>
 <nav>
 <button data-t="rut" class="on"><span>🏋️</span>Rutina</button>
@@ -331,10 +336,10 @@ function renderAct(){
   el.innerHTML=`<div class="card"><h2>👟 Actividad de hoy</h2><div class="note">Pasos: <b>${b.n.toLocaleString('es')}</b> de ${g.toLocaleString('es')} (${pc}%)</div><div class="bar"><i style="width:${pc}%"></i></div>
   <div class="macros"><div><b>${b.sk}</b><br>kcal pasos</div><div><b>${b.wk}</b><br>kcal entreno</div><div><b>${b.sk+b.wk}</b><br>kcal total</div></div>
   <div class="row" style="margin-top:10px;align-items:center"><input id="stin" type="number" inputmode="numeric" placeholder="Pasos de hoy"><button class="chip" id="stok" style="flex:none">Guardar</button></div>
-  <button class="ghost" id="stpaste">📋 Pegar pasos del atajo de Salud</button><p class="note" id="stmsg"></p></div>`;
+  <button class="main" id="stpaste">📲 Importar del atajo (peso y pasos)</button><p class="note" id="stmsg"></p></div>`;
   $('stmsg').textContent=msg;
   $('stok').onclick=()=>{const v=parseInt($('stin').value);if(v>=0)saveSteps(v)};
-  $('stpaste').onclick=async()=>{try{const tx=await navigator.clipboard.readText();if(!parseSteps(tx))throw 0;$('bhkt').value=tx;$('bhkok').onclick();renderAct()}
+  $('stpaste').onclick=async()=>{try{const tx=await navigator.clipboard.readText();if(!parseSteps(tx)&&!/peso|magra/i.test(tx))throw 0;$('bhkt').value=tx;$('bhkok').onclick();renderAct();renderReco();$('stmsg').textContent='✅ '+$('bins').textContent.replace(/^✅ ?/,'')}
     catch(e){$('stmsg').textContent='No pude leer el portapapeles. Ejecuta el atajo y pega el texto en Cuerpo → Pegar datos de Apple Salud, o escribe tus pasos arriba.'}};
   renderLog();
 }
@@ -744,6 +749,61 @@ $('pill').onclick=()=>{if(CUR)openEx(CUR[0],CUR[1])};
 if(!S.plan||!S.plan.p||!S.plan.p.name||S.plan.v!==2)generate();else{render();renderReco()}
 renderChipsDays();
 renderLog();renderBody();
+// ---------- Respaldo ----------
+const daysAgo=d=>d?dd(d,today()):null;
+function hasData(){return (S.body&&S.body.length)||(S.history&&S.history.length)||Object.keys(S.loads||{}).length}
+function renderBk(){
+  const a=daysAgo(S.lastBk);$('bkinfo').textContent=S.lastBk?`Último respaldo: ${S.lastBk} (hace ${a} día${a==1?'':'s'}). Guárdalo en iCloud Drive para no perder nada si cambias de teléfono.`:'Aún no has guardado ningún respaldo. Tus datos solo viven en este teléfono: guárdalos en iCloud Drive.';
+  const b=$('bkban');b.innerHTML='';
+  if(hasData()&&(a===null||a>=7)){b.innerHTML=`<div class="card" style="border-color:var(--ac)"><b>⚠️ ${a===null?'Nunca has respaldado tus datos':'Hace '+a+' días que no respaldas tus datos'}</b><p class="note" style="margin:4px 0 0">Si se borran los datos del navegador o cambias de iPhone, perderías tu historial.</p><button class="main" id="bkgo">💾 Respaldar ahora</button></div>`;$('bkgo').onclick=backupNow}
+}
+async function backupNow(){
+  const c=Object.assign({},S);delete c.key;const txt=JSON.stringify(c),name='FitAI-respaldo-'+today()+'.json';
+  const done=()=>{S.lastBk=today();save();renderBk()};
+  try{const f=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Respaldo FitAI'});done();return}}
+  catch(e){if(e&&e.name=='AbortError')return}
+  try{if(window.claude&&window.claude.use){const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data:txt});done();return}}}catch(e){}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();done()}
+  catch(e){$('bkmsg').textContent='No pude guardar el archivo. Usa "Ver respaldo como texto" y guárdalo en Notas.'}
+}
+function restoreFrom(txt){try{const d=JSON.parse(txt);if(typeof d!='object'||!d||!('goal' in d))throw 0;const k=S.key;S=Object.assign(S,d);S.key=k;S.onb=true;save();location.reload()}catch(e){$('bkmsg').textContent='Ese archivo no es un respaldo válido de FitAI.'}}
+$('bkfile').onclick=backupNow;
+$('rsf').onclick=()=>$('rsfile').click();
+$('rsfile').onchange=async e=>{const f=e.target.files[0];if(f)restoreFrom(await f.text());e.target.value=''};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+renderBk();
+// ---------- Bienvenida ----------
+let OB=0;
+function onb(){
+  const el=$('onc'),steps=4;$('onb').classList.remove('hide');document.body.style.overflow='hidden';
+  const head=`<div class="note" style="margin-top:8px">Paso ${OB+1} de ${steps}</div><div class="bar"><i style="width:${(OB+1)/steps*100}%"></i></div>`;
+  const nav=(last)=>`<div class="note" id="obmsg" style="color:var(--ac);margin-top:8px"></div><button class="main" id="obnext">${last?'🚀 Crear mi plan':'Siguiente'}</button>${OB?'<button class="ghost" id="obback">‹ Atrás</button>':''}`;
+  if(OB==0)el.innerHTML=head+`<h1 style="margin:14px 0 4px">¡Bienvenido a FitAI! 💪</h1><p class="note">Te hago unas preguntas rápidas para armar una rutina y una dieta hechas a tu medida.</p>
+    <div class="card"><label>Sexo</label><div class="chips" id="osex"></div><div class="row"><div><label>Edad</label><input id="oage" type="number" inputmode="numeric" value="${S.onbAge||''}"></div><div><label>Estatura (cm)</label><input id="oht" type="number" inputmode="numeric" value="${S.onbHt||''}"></div></div></div>`+nav();
+  if(OB==1)el.innerHTML=head+`<h1 style="margin:14px 0 4px">Tus medidas 📏</h1><p class="note">Si tienes báscula inteligente (Renpho u otra), encuentras la masa magra o el % de grasa en su app. Si no lo sabes, déjalo vacío.</p>
+    <div class="card"><label>Peso (kg)</label><input id="ow" type="number" inputmode="decimal"><div class="row"><div><label>Masa magra (kg)</label><input id="ol" type="number" inputmode="decimal" placeholder="opcional"></div><div><label>o % de grasa</label><input id="of" type="number" inputmode="decimal" placeholder="opcional"></div></div></div>`+nav();
+  if(OB==2)el.innerHTML=head+`<h1 style="margin:14px 0 4px">Tu objetivo 🎯</h1><div class="card"><label>¿Qué quieres lograr?</label><div class="chips goals" id="ogoal"></div><label>Peso meta (kg)</label><input id="ometa" type="number" inputmode="decimal" placeholder="opcional" value="${S.meta||''}"></div>`+nav();
+  if(OB==3)el.innerHTML=head+`<h1 style="margin:14px 0 4px">Tu entrenamiento 🏋️</h1><div class="card"><label>Dónde entrenas</label><div class="chips" id="oplace"></div><label>Días por semana</label><div class="chips" id="odays"></div><p class="note" style="margin:6px 0 0">⭐ = recomendado para tu objetivo</p><label>Actividad fuera del gym</label><select id="oact"><option value="1.25">Trabajo sentado</option><option value="1.35">Me muevo algo</option><option value="1.5">Trabajo físico</option></select></div>`+nav(true);
+  if(OB==0)chips('osex',[['h','Hombre'],['m','Mujer']],'sex');
+  if(OB==2)chips('ogoal',[['musculo','💪 Más músculo'],['grasa','🔥 Menos grasa'],['peso','⚖️ Bajar peso']],'goal');
+  if(OB==3){chips('oplace',[['gym','Gimnasio'],['casa','Casa']],'place');const rd=recDays(auto().p.mode);if(!S.daysSet)S.days=rd;
+    chips('odays',[3,4,5,6,7].map(v=>[v,v+(v==rd?' ⭐':'')]),'days',()=>{S.daysSet=true});$('oact').value=String(S.act)}
+  $('onb').scrollTop=0;
+  const msg=t=>$('obmsg').textContent=t;
+  if($('obback'))$('obback').onclick=()=>{OB--;onb()};
+  $('obnext').onclick=()=>{
+    if(OB==0){const a=+$('oage').value,ht=+$('oht').value;if(!(a>=12&&a<=99))return msg('Escribe tu edad.');if(!(ht>=120&&ht<=230))return msg('Escribe tu estatura en centímetros (ej. 175).');S.age=a;S.ht=ht;S.onbAge=a;S.onbHt=ht}
+    if(OB==1){const w=parseFloat($('ow').value),l=parseFloat($('ol').value)||0,f=parseFloat($('of').value)||0;if(!(w>=30&&w<=300))return msg('Escribe tu peso en kg.');
+      if(l&&l>=w)return msg('La masa magra debe ser menor que tu peso.');addBody({w,l,fat:f});S.wt=w}
+    if(OB==2){S.meta=parseFloat($('ometa').value)||0}
+    if(OB==3){S.act=+$('oact').value;S.onb=true;delete S.onbAge;delete S.onbHt;save();$('onb').classList.add('hide');document.body.style.overflow='';
+      $('age').value=S.age;$('ht').value=S.ht;$('act').value=String(S.act);$('meta').value=S.meta||'';
+      chips('goal',[['musculo','💪 Más músculo'],['grasa','🔥 Menos grasa'],['peso','⚖️ Bajar peso']],'goal',generate);chips('place',[['gym','Gimnasio'],['casa','Casa']],'place',generate);chips('sex',[['h','Hombre'],['m','Mujer']],'sex');
+      generate();renderBody();renderLog();renderBk();window.scrollTo(0,0);return}
+    save();OB++;onb();
+  };
+}
+if(!S.onb){if(hasData())S.onb=true,save();else onb()}
 </script>
 </body>
 </html>
