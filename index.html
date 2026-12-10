@@ -77,6 +77,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <body>
 <div id="v-rut">
 <h1>💪 Tu rutina</h1><p class="sub" id="fecha" style="font-weight:600;color:var(--tx);font-size:15px;margin-bottom:2px"></p><p class="sub" id="hoytxt"></p>
+<div id="actv"></div>
 <div class="card">
 <label>¿Qué quieres lograr?</label><div class="chips goals" id="goal"></div>
 <label>Dónde entrenas</label><div class="chips" id="place"></div>
@@ -93,6 +94,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <div class="note">Hoy</div>
 <div class="big"><span id="tot">0</span> <small style="font-size:16px;color:var(--mu)">/ <span id="goalk">2000</span> kcal</small></div>
 <div class="bar"><i id="pb" style="width:0"></i></div>
+<div class="note" id="burnday"></div>
 <div class="macros"><div>🥩<br><b id="mp">0</b>g prot</div><div>🍞<br><b id="mc">0</b>g carb</div><div>🥑<br><b id="mf">0</b>g grasa</div></div>
 </div>
 <div class="card"><h2>¿Qué comiste?</h2>
@@ -286,10 +288,36 @@ function tgtHtml(){
   if(S.goal=='musculo'&&!t.down)x+=' Subir despacio asegura que la mayor parte sea músculo y no grasa.';
   return x+'</p>';
 }
+function parseSteps(t){const m=String(t).match(/pasos?\s*[=:]\s*([\d.,]+)/i);if(!m)return 0;return parseInt(m[1].replace(/[.,]\d{1,2}$/,'').replace(/[.,]/g,''))||0}
+function saveSteps(n){S.steps=S.steps||{};S.steps[today()]=n;save();renderAct();renderLog()}
+const stepGoal=()=>({musculo:8000,grasa:10000,peso:12000})[S.goal]||10000;
+function todayBurn(){
+  const w=(S.body&&S.body.length)?S.body[S.body.length-1].w:S.wt,n=(S.steps||{})[today()]||0,sk=Math.round(n*0.04*w/70);
+  const d=S.plan&&S.plan.days[new Date().getDay()-1];
+  const wk=(S.history||[]).filter(x=>x.d==today()).reduce((a,x)=>a+(x.kcal||0),0)+(d?d.done.reduce((s,ei)=>s+burn(d.ex[ei],ei,S.plan.p),0):0);
+  return {n,sk,wk,w};
+}
+function renderAct(){
+  const el=$('actv');if(!el)return;const b=todayBurn(),g=stepGoal(),pc=Math.min(100,Math.round(b.n/g*100)),t=target();
+  let msg=b.n>=g?'¡Meta de pasos cumplida! 🎉':`Te faltan ${(g-b.n).toLocaleString('es')} pasos (~${Math.ceil((g-b.n)/100)} min caminando).`;
+  const ex=Math.round(Math.max(0,b.n-g)*0.04*b.w/70);
+  if(ex)msg+=` Los pasos extra sumaron ${ex} kcal`+(t&&t.down?' a tu déficit: llegas antes a tu peso meta.':' de gasto: puedes comer un poco más para seguir creciendo.');
+  else if(t&&t.down)msg+=` Tu meta de ${g.toLocaleString('es')} pasos diarios es parte del plan para llegar a ${t.m} kg.`;
+  el.innerHTML=`<div class="card"><h2>👟 Actividad de hoy</h2><div class="note">Pasos: <b>${b.n.toLocaleString('es')}</b> de ${g.toLocaleString('es')} (${pc}%)</div><div class="bar"><i style="width:${pc}%"></i></div>
+  <div class="macros"><div><b>${b.sk}</b><br>kcal pasos</div><div><b>${b.wk}</b><br>kcal entreno</div><div><b>${b.sk+b.wk}</b><br>kcal total</div></div>
+  <div class="row" style="margin-top:10px;align-items:center"><input id="stin" type="number" inputmode="numeric" placeholder="Pasos de hoy"><button class="chip" id="stok" style="flex:none">Guardar</button></div>
+  <button class="ghost" id="stpaste">📋 Pegar pasos del atajo de Salud</button><p class="note" id="stmsg"></p></div>`;
+  $('stmsg').textContent=msg;
+  $('stok').onclick=()=>{const v=parseInt($('stin').value);if(v>=0)saveSteps(v)};
+  $('stpaste').onclick=async()=>{try{const tx=await navigator.clipboard.readText();if(!parseSteps(tx))throw 0;$('bhkt').value=tx;$('bhkok').onclick();renderAct()}
+    catch(e){$('stmsg').textContent='No pude leer el portapapeles. Ejecuta el atajo y pega el texto en Cuerpo → Pegar datos de Apple Salud, o escribe tus pasos arriba.'}};
+  renderLog();
+}
 function renderHoy(){
   const n=new Date(),s=n.toLocaleDateString('es-CR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   $('fecha').textContent=s.charAt(0).toUpperCase()+s.slice(1);
   const d=S.plan&&S.plan.days[n.getDay()-1];
+  renderAct();
   $('hoytxt').textContent=d?'Hoy toca: '+d.t+' · toca un ejercicio para ver la técnica, el cronómetro de descanso y tus pesos.':'Hoy es día de descanso 😴 Recupera, come bien y duerme 7-9 h.';
 }
 const dd=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
@@ -480,6 +508,7 @@ $('save').onclick=()=>{
   $('calout').textContent=`Guardado. Mantenimiento: ~${r.tdee} kcal. Meta según tu objetivo: ${S.kcal} kcal/día.`;
 };
 function renderLog(){
+  {const b=todayBurn(),bd=$('burnday');if(bd)bd.textContent=b.sk+b.wk?'🔥 Quemado hoy: '+(b.sk+b.wk)+' kcal ('+b.wk+' entreno + '+b.sk+' pasos)':''}
   const L=S.log[today()]||[];
   const t=k=>Math.round(L.reduce((a,m)=>a+(+m[k]||0),0));
   $('tot').textContent=t('kcal');$('goalk').textContent=S.kcal;
@@ -658,11 +687,13 @@ $('bcsv').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   if(ok)afterBody();
   $('bins').textContent=ok?'Importé '+ok+' mediciones.':'No pude leer ese archivo. Revisa que sea el CSV de Renpho.';e.target.value=''};
 $('bhk').onclick=()=>{$('bhkbox').classList.toggle('hide');$('bhkt').focus()};
-$('bhkok').onclick=()=>{const t=$('bhkt').value.replace(/,/g,'.'),g=k=>{const m=t.match(new RegExp(k+'\\s*[=:]\\s*([\\d.]+)','i'));return m?parseFloat(m[1]):0};
+$('bhkok').onclick=()=>{const raw=$('bhkt').value,st=parseSteps(raw);if(st)saveSteps(st);
+  const t=raw.replace(/pasos?\s*[=:]\s*[\d.,]+/ig,' ').replace(/,/g,'.'),g=k=>{const m=t.match(new RegExp(k+'\\s*[=:]\\s*([\\d.]+)','i'));return m?parseFloat(m[1]):0};
   let w=g('peso'),f=g('grasa'),l=g('magra');
   if(!w){const n=(t.match(/\d+(\.\d+)?/g)||[]).map(parseFloat);w=n[0]||0;if(n.length==2)l=n[1];else{f=n[1]||0;l=n[2]||0}}
   if(addBody({w,fat:f,l})){$('bhkt').value='';$('bhkbox').classList.add('hide');afterBody();const L=S.body[S.body.length-1];
     $('bins').textContent='✅ Importado: '+L.w+' kg'+(L.fat?' · '+L.fat+'% grasa':'')+'. Tu rutina ya puede actualizarse en Rutina.'}
+  else if(st){$('bhkt').value='';$('bhkbox').classList.add('hide');$('bins').textContent='✅ Pasos de hoy: '+st.toLocaleString('es')}
   else $('bins').textContent='No encontré el peso. Revisa que el texto diga peso=...'};
 
 // ---------- Perfil: clave y respaldo ----------
@@ -676,7 +707,7 @@ $('rsok').onclick=()=>{try{const d=JSON.parse($('bkt').value);if(typeof d!='obje
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));
   ['rut','com','cue','per'].forEach(t=>$('v-'+t).classList.toggle('hide',t!=b.dataset.t));
-  window.scrollTo(0,0);renderReco();renderLog();
+  window.scrollTo(0,0);renderReco();renderLog();renderAct();
 });
 $('age').value=S.age;$('ht').value=S.ht;$('act').value=String(S.act);if(!$('act').value)$('act').value='1.55';
 if(S.key)$('key').placeholder='Clave guardada ✓';
