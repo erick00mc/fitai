@@ -85,16 +85,22 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 </div>
 
 <div id="v-com" class="hide">
-<h1>🍽️ Calorías</h1><p class="sub">Toma una foto de tu comida y calculo las calorías.</p>
+<h1>🍽️ Calorías</h1><p class="sub">Escribe lo que comiste y calculo calorías, proteína, carbohidratos y grasa.</p>
 <div class="card">
 <div class="note">Hoy</div>
 <div class="big"><span id="tot">0</span> <small style="font-size:16px;color:var(--mu)">/ <span id="goalk">2000</span> kcal</small></div>
 <div class="bar"><i id="pb" style="width:0"></i></div>
 <div class="macros"><div>🥩<br><b id="mp">0</b>g prot</div><div>🍞<br><b id="mc">0</b>g carb</div><div>🥑<br><b id="mf">0</b>g grasa</div></div>
 </div>
+<div class="card"><h2>¿Qué comiste?</h2>
+<textarea id="ftxt" rows="2" placeholder="Ej: 2 huevos, 1 taza de gallo pinto y 1 banano"></textarea>
+<button class="main" id="fgo">Calcular</button>
+<div id="fres" style="margin-top:6px"></div>
+<p class="note">Puedes poner cantidades: "200 g de pollo", "media pechuga", "2 tortillas", "1 casado".</p>
+</div>
 <div class="card">
 <input type="file" id="file" accept="image/*" class="hide">
-<button class="main" style="margin:0" id="snap">📸 Foto de mi comida</button>
+<button class="main" style="margin:0;background:transparent;color:var(--ac);border:1px solid var(--ac)" id="snap">📸 O tómale una foto</button>
 <img id="pv" class="pv hide" alt="">
 <div id="res" class="note" style="margin-top:10px"></div>
 <button class="ghost" id="man">+ Agregar manualmente</button>
@@ -468,17 +474,109 @@ $('snap').onclick=()=>$('file').click();
 function shrink(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,900/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.8)};im.onerror=no;im.src=URL.createObjectURL(f)})}
 const b64=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(b)});
 const PROMPT='Analiza la comida de la foto y estima sus calorías y macros totales para la porción visible. Responde SOLO con JSON sin texto extra: {"name":"nombre corto en español","kcal":número,"p":gramos proteína,"c":gramos carbohidratos,"f":gramos grasa}';
-async function analyze(blob){
+async function analyze(blob,prompt){
+  prompt=prompt||PROMPT;
   if(window.claude&&window.claude.use){
     const sample=await window.claude.use('sample');
-    if(sample&&(await sample.limits()).images)return (await sample(PROMPT,{images:[blob],modelTier:'default',cache:false})).text;
+    if(sample&&(!blob||(await sample.limits()).images))return (await sample(prompt,blob?{images:[blob],modelTier:'default',cache:false}:{modelTier:'quick',cache:false})).text;
   }
   if(!S.key)throw new Error('nokey');
+  const content=blob?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(blob)}},{type:'text',text:prompt}]:[{type:'text',text:prompt}];
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':S.key,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:300,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(blob)}},{type:'text',text:PROMPT}]}]})});
+    body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:300,messages:[{role:'user',content}]})});
   const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||'api');
   return j.content.map(c=>c.text||'').join('');
 }
+// ---------- Base de alimentos: [nombres, porción, gramos de la porción, kcal, prot, carb, grasa] ----------
+const FOOD=[
+['gallo pinto|pinto','1 taza',0,300,11,52,5],['casado','1 plato',0,750,35,95,25],['chifrijo','1 plato',0,650,25,50,38],['olla de carne','1 plato',0,380,28,40,10],
+['arroz con pollo','1 plato',0,520,28,70,13],['arroz con leche','1 taza',0,300,8,55,6],['arroz frito|arroz cantonés|arroz chino','1 plato',0,600,18,80,22],
+['arroz blanco|arroz','1 taza',0,205,4.3,45,0.4],['arroz integral','1 taza',0,216,5,45,1.8],
+['frijoles negros|frijoles|frijol','1 taza',0,227,15,41,0.9],['frijoles molidos','1/2 taza',0,140,7,20,3],['picadillo','1/2 taza',0,120,4,14,6],
+['pechuga de pollo|pechuga','1 pechuga',0,280,53,0,6],['pollo|pollo asado|pollo a la plancha','100 g',100,165,31,0,3.6],['muslo de pollo|muslo','1 muslo',0,210,26,0,11],['pollo frito','1 pieza',0,400,30,12,25],
+['carne de res|carne|bistec|res','100 g',100,250,26,0,15],['carne molida','100 g',100,254,26,0,17],['cerdo|chuleta|chuleta de cerdo','100 g',100,242,27,0,14],['chicharrón','100 g',100,540,30,0,46],
+['pescado|tilapia|corvina','100 g',100,128,26,0,2.7],['salmón','100 g',100,208,20,0,13],['atún','1 lata',0,130,29,0,1],['camarones|camaron','100 g',100,99,24,0.2,0.3],
+['huevo|huevo cocido|huevo duro','1 huevo',0,72,6.3,0.4,4.8],['huevo frito','1 huevo',0,90,6.3,0.4,7],['huevos revueltos','2 huevos',0,200,13,2,15],['clara de huevo|clara','1 clara',0,17,3.6,0.2,0.1],
+['jamón','1 lonja',0,30,5,1,1],['salchicha','1 salchicha',0,150,5,2,13],['tocino','1 tira',0,43,3,0.1,3.3],
+['queso|queso blanco|queso turrialba|queso fresco','30 g',30,80,6,1,6],['queso amarillo|queso cheddar','1 tajada',0,113,7,0.4,9],
+['leche|leche entera','1 vaso',0,150,8,12,8],['leche descremada|leche deslactosada descremada','1 vaso',0,90,8.5,12,0.5],['yogur griego','1 taza',0,100,17,6,0.7],['yogur','1 envase',0,150,6,23,3.5],
+['natilla','2 cucharadas',0,60,1,1,6],['mantequilla','1 cucharada',0,102,0.1,0,11.5],['aceite','1 cucharada',0,120,0,0,14],['aguacate','1/2 aguacate',0,160,2,8.5,15],
+['pan|pan blanco','1 rebanada',0,80,3,14,1],['pan integral','1 rebanada',0,70,4,12,1],['tortilla|tortilla de maiz','1 tortilla',0,60,1.5,12,0.7],['tortilla de harina','1 tortilla',0,140,4,23,3.5],
+['avena','1/2 taza cruda',0,150,5,27,2.6],['cereal','1 taza',0,120,2,26,1],['granola','1/2 taza',0,280,6,32,14],['pasta|espagueti|spaghetti|macarrones','1 taza',0,220,8,43,1.3],
+['papa|papa cocida|pure de papa|pure','1 papa mediana',0,160,4,37,0.2],['papas fritas|papa frita','1 porción',0,365,4,48,17],['camote','1 camote',0,112,2,26,0.1],['yuca','1 taza',0,330,3,78,0.6],
+['plátano maduro|maduro|platano','1/2 plátano frito',0,220,1.5,36,8],['patacones|patacon','4 patacones',0,360,2,50,17],
+['banano|guineo','1 banano',0,105,1.3,27,0.4],['manzana','1 manzana',0,95,0.5,25,0.3],['naranja','1 naranja',0,62,1.2,15,0.2],['piña','1 taza',0,82,0.9,22,0.2],['papaya','1 taza',0,62,0.7,16,0.4],
+['mango','1 taza',0,99,1.4,25,0.6],['sandía','1 taza',0,46,0.9,11.5,0.2],['fresas|fresa','1 taza',0,49,1,12,0.5],['uvas|uva','1 taza',0,104,1,27,0.2],
+['ensalada','1 plato',0,50,2,10,0.3],['tomate','1 tomate',0,22,1,5,0.2],['brócoli','1 taza',0,55,3.7,11,0.6],['vegetales|verduras|legumbres','1 taza',0,60,3,12,0.3],
+['maní|manias','30 g',30,170,7,5,14],['almendras|almendra','30 g',30,170,6,6,15],['mantequilla de mani','1 cucharada',0,95,3.5,3.5,8],
+['proteína|proteina en polvo|batido de proteina|whey|scoop','1 scoop',0,120,24,3,1.5],['barra de proteína','1 barra',0,200,20,22,7],
+['pizza','1 porción',0,285,12,36,10],['hamburguesa','1 hamburguesa',0,540,30,40,29],['hot dog|perro caliente','1 hot dog',0,290,10,24,17],['empanada','1 empanada',0,280,7,30,15],
+['taco|tacos','1 taco',0,170,9,14,9],['burrito','1 burrito',0,600,25,75,22],['sándwich|emparedado','1 sándwich',0,350,18,35,14],['sushi','1 rollo (8 piezas)',0,350,12,55,8],
+['sopa','1 tazón',0,150,8,18,5],['sopa negra','1 tazón',0,250,12,35,6],['tamal','1 tamal',0,300,10,30,15],['arepa','1 arepa',0,220,5,35,7],
+['galleta|galletas','3 galletas',0,140,2,20,6],['chocolate','1 barra',0,235,3,26,13],['helado','1 taza',0,270,5,32,14],['pastel|queque|torta','1 porción',0,350,4,50,15],
+['palomitas|popcorn','3 tazas',0,93,3,19,1],['azúcar','1 cucharadita',0,16,0,4,0],
+['café|cafe negro','1 taza',0,2,0.3,0,0],['café con leche','1 taza',0,70,4,6,3.5],['refresco|gaseosa|coca cola|coca|soda','1 lata',0,140,0,39,0],['jugo de naranja|jugo|fresco natural','1 vaso',0,112,1.7,26,0.5],
+['cerveza','1 lata',0,150,1.6,13,0],['vino','1 copa',0,125,0.1,4,0],['gatorade|powerade|bebida deportiva','500 ml',0,130,0,34,0],['batido de frutas|batido|smoothie','1 vaso',0,200,4,40,3]];
+const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).map(w=>w.length>3&&w.endsWith('s')?w.slice(0,-1):w).join(' ');
+const FI=FOOD.map(f=>({f,al:f[0].split('|').map(a=>' '+nrm(a)+' ')}));
+const NUMW={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,media:.5,medio:.5};
+const r1=x=>Math.round(x*10)/10;
+function parseFood(text){
+  const ok=[],miss=[];
+  const combo=s=>FI.some(x=>x.al.some(a=>a.includes(' con ')&&(' '+nrm(s)+' ').includes(a)));
+  String(text).split(/,|;|\+|\n|\by\b/i).flatMap(s=>combo(s)?[s]:s.split(/\bcon\b/i)).map(s=>s.trim()).filter(Boolean).forEach(seg=>{
+    let q=1,gr=0,m=seg.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|grs|gramos)\b/i);
+    if(m)gr=parseFloat(m[1].replace(',','.'));
+    else if((m=seg.match(/^\s*(\d+\/\d+|\d+(?:[.,]\d+)?)/))){q=m[1].includes('/')?(a=>a[0]/a[1])(m[1].split('/').map(Number)):parseFloat(m[1].replace(',','.'))}
+    else{const w=nrm(seg).split(' ')[0];if(NUMW[w])q=NUMW[w]}
+    const t=' '+nrm(seg)+' ';let best=null,bl=0;
+    FI.forEach(x=>x.al.forEach(a=>{if(t.includes(a)&&a.length>bl){best=x.f;bl=a.length}}));
+    if(!best){miss.push(seg);return}
+    const g=best[2]||0;if(gr)q=g?gr/g:1;
+    ok.push({name:best[0].split('|')[0],por:best[1],g,q:Math.max(.25,q),kcal:best[3],p:best[4],c:best[5],f:best[6]});
+  });
+  return {ok,miss};
+}
+let FR=[],FM=[];
+const flab=x=>x.g?Math.round(x.q*x.g)+' g':(x.q==.5?'½':x.q)+' × '+x.por;
+function renderFR(){
+  const el=$('fres');el.innerHTML='';if(!FR.length&&!FM.length)return;
+  FR.forEach((x,i)=>{
+    const d=document.createElement('div');d.className='meal';d.style.alignItems='center';
+    const a=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small');
+    b.textContent=x.name.charAt(0).toUpperCase()+x.name.slice(1);sm.className='note';
+    sm.textContent=flab(x)+' · '+Math.round(x.kcal*x.q)+' kcal · '+r1(x.p*x.q)+' g prot';
+    a.append(b,document.createElement('br'),sm);
+    const ctl=document.createElement('div');ctl.style.cssText='display:flex;gap:6px;flex:none';
+    [['−',-.5],['+',.5]].forEach(([s,v])=>{const k=document.createElement('button');k.className='chip';k.style.padding='6px 12px';k.textContent=s;
+      k.onclick=()=>{x.q=Math.max(.5,x.q+v);if(x.q<=0)FR.splice(i,1);renderFR()};ctl.appendChild(k)});
+    const del=document.createElement('button');del.className='chip';del.style.padding='6px 10px';del.textContent='✕';del.onclick=()=>{FR.splice(i,1);renderFR()};ctl.appendChild(del);
+    d.append(a,ctl);el.appendChild(d);
+  });
+  if(FR.length){
+    const T=k=>FR.reduce((s,x)=>s+x[k]*x.q,0);
+    const tot=document.createElement('div');tot.className='macros';
+    tot.innerHTML=`<div><b>${Math.round(T('kcal'))}</b><br>kcal</div><div><b>${Math.round(T('p'))}</b> g<br>prot</div><div><b>${Math.round(T('c'))}</b> g<br>carb</div><div><b>${Math.round(T('f'))}</b> g<br>grasa</div>`;
+    const add=document.createElement('button');add.className='main';add.textContent='Agregar a hoy';
+    add.onclick=()=>{FR.forEach(x=>addMeal({name:x.name.charAt(0).toUpperCase()+x.name.slice(1)+' ('+flab(x)+')',kcal:Math.round(x.kcal*x.q),p:Math.round(x.p*x.q),c:Math.round(x.c*x.q),f:Math.round(x.f*x.q)}));
+      FR=[];FM=[];$('ftxt').value='';$('fres').innerHTML='<p class="note">✅ Agregado a tus comidas de hoy.</p>'};
+    el.append(tot,add);
+  }
+  if(FM.length){
+    const p=document.createElement('p');p.className='note';p.textContent='No encontré: '+FM.join(', ')+'. ';
+    if((window.claude&&window.claude.use)||S.key){
+      const ai=document.createElement('button');ai.className='ghost';ai.textContent='Calcularlo con IA';
+      ai.onclick=async()=>{ai.textContent='Calculando…';ai.disabled=true;
+        try{const txt=await analyze(null,'Estima las calorías y macros totales de esta comida descrita en español: "'+FM.join(', ')+'". Usa porciones típicas si no se indican. Responde SOLO con JSON sin texto extra: {"name":"nombre corto en español","kcal":número,"p":gramos proteína,"c":gramos carbohidratos,"f":gramos grasa}');
+          const x=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);
+          FR.push({name:String(x.name||FM.join(', ')),por:'porción estimada',g:0,q:1,kcal:+x.kcal||0,p:+x.p||0,c:+x.c||0,f:+x.f||0});FM=[];renderFR()}
+        catch(e){ai.textContent='No pude calcularlo; usa "Agregar manualmente"';}};
+      p.appendChild(ai);
+    }else p.append('Prueba con otro nombre (ej. "pollo", "arroz") o usa "Agregar manualmente".');
+    el.appendChild(p);
+  }
+}
+$('fgo').onclick=()=>{const r=parseFood($('ftxt').value);FR=r.ok;FM=r.miss;renderFR()};
 $('file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   const pv=$('pv');pv.src=URL.createObjectURL(f);pv.classList.remove('hide');
