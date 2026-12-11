@@ -94,6 +94,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <label>¿Qué quieres lograr?</label><div class="chips goals" id="goal"></div>
 <label>Dónde entrenas</label><div class="chips" id="place"></div>
 <label>Días por semana que entrenas</label><div class="chips" id="days"></div><p class="note" style="margin:6px 0 0">⭐ = recomendado para tu objetivo y nivel</p>
+<label>¿Cómo sigues tu plan?</label><div class="chips" id="dmode"></div><p class="note" id="dmodenote" style="margin:6px 0 0"></p>
 <label>Peso meta (kg)</label><input id="meta" type="number" inputmode="decimal" placeholder="Ej: 90">
 <label>Músculo a priorizar</label><div class="chips" id="prio"></div>
 </div>
@@ -246,7 +247,13 @@ function makeSplit(m,n){
   const b={3:['Cuerpo completo','Cuerpo completo','Cuerpo completo'],4:['Superior','Inferior','Superior','Inferior'],5:['Empuje','Tirón','Piernas','Superior','Inferior'],6:['Empuje','Tirón','Piernas','Empuje','Tirón','Piernas']};
   return n==7?b[6].concat(['Recuperación activa']):b[n];
 }
-const todayIdx=()=>S.plan?S.plan.days.findIndex(d=>d.wd===new Date().getDay()):-1;
+function todayIdx(){if(!S.plan)return -1;const D=S.plan.days,calI=D.findIndex(d=>d.wd===new Date().getDay());
+  if(S.todayPick&&S.todayPick.d==today()&&D[S.todayPick.i])return S.todayPick.i;
+  if(S.dayMode=='cal')return calI;
+  const Hh=S.history||[],match=x=>{let k=D.findIndex(d=>d.n==x.n&&d.t==x.t);if(k<0)k=D.findIndex(d=>d.t==x.t);return k};
+  const dt=Hh.filter(x=>x.d==today()).slice(-1)[0];if(dt){const k=match(dt);if(k>=0)return k}
+  const last=Hh.filter(x=>x.d<today()).slice(-1)[0];if(!last)return calI>=0?calI:0;
+  const k=match(last);return k<0?0:(k+1)%D.length}
 function renderChipsDays(){
   const a=auto(),el=$('days');if(!el)return;el.innerHTML='';
   [3,4,5,6,7].forEach(v=>{const b=document.createElement('button');b.className='chip'+(a.n==v?' on':'');b.textContent=v+(v==a.rd?' ⭐':'');
@@ -308,12 +315,13 @@ function render(){
   S.plan.days.forEach((d,di)=>{
     const c=document.createElement('div');c.className='card'+(di==td?' hoy':'');
     const last=(S.history||[]).filter(x=>x.n==d.n).slice(-1)[0];
-    c.innerHTML=`${di==td?'<span class="tag">HOY</span>':''}<h2>${esc(d.n)} · ${esc(d.t)}</h2>${last?'<div class="note">Último entreno de este día: '+esc(last.d)+' ('+last.ok+'/'+last.tot+' ejercicios)</div>':''}`;
+    c.innerHTML=`${di==td?'<span class="tag">'+(S.todayPick&&S.todayPick.d==today()&&S.todayPick.i==di?'HOY · elegido por ti':'HOY')+'</span>':''}<h2>${esc(d.n)} · ${esc(d.t)}</h2>${last?'<div class="note">Último entreno de este día: '+esc(last.d)+' ('+last.ok+'/'+last.tot+' ejercicios)</div>':''}`;
     {const tb=visIdx(d).reduce((s,ei)=>s+burn(d.ex[ei],ei,p),0),db=d.done.reduce((s,ei)=>s+burn(d.ex[ei],ei,p),0),pc=tb?Math.round(db/tb*100):0,old=LP[di]==null?pc:LP[di];LP[di]=pc;
      const bw=document.createElement('div');bw.className='burn';bw.innerHTML=`<div class="note">🔥 Calorías quemadas: <b>${db}</b> de ~${tb} kcal (${pc}%)</div><div class="bar"><i style="width:${old}%"></i></div>`;c.appendChild(bw);
      if(old!=pc)requestAnimationFrame(()=>requestAnimationFrame(()=>{bw.querySelector('i').style.width=pc+'%'}))}
     {const row=document.createElement('div');row.className='row';row.style.margin='4px 0 6px';
-     row.innerHTML='<button class="chip" data-a="go">▶️ Empezar entreno</button><button class="chip" data-a="sh"'+(d.short?' style="background:#3b82f6;color:#fff;border-color:#3b82f6"':'')+'>⏱ Poco tiempo</button>';
+     row.innerHTML='<button class="chip" data-a="go">▶️ Empezar entreno</button><button class="chip" data-a="sh"'+(d.short?' style="background:#3b82f6;color:#fff;border-color:#3b82f6"':'')+'>⏱ Poco tiempo</button>'+(di!=td?'<button class="chip" data-a="pk">📌 Hacer hoy</button>':'');
+     if(di!=td)row.querySelector('[data-a=pk]').onclick=()=>{S.todayPick={d:today(),i:di};save();render();renderLog();window.scrollTo({top:0,behavior:'smooth'});toast('📌 Hoy haces '+d.t)};
      row.querySelector('[data-a=go]').onclick=()=>{const v=visIdx(d),f=v.find(i=>!d.done.includes(i));openEx(di,f==null?v[0]:f)};
      row.querySelector('[data-a=sh]').onclick=()=>{d.short=!d.short;save();render();toast(d.short?'⏱ Versión corta: 4 ejercicios en superseries':'Rutina completa')};c.appendChild(row)}
     const VI=visIdx(d);
@@ -391,7 +399,7 @@ function renderHoy(){
   $('fecha').textContent=s.charAt(0).toUpperCase()+s.slice(1);
   const d=S.plan&&S.plan.days[todayIdx()];
   renderAct();
-  $('hoytxt').textContent=d?'Hoy toca: '+d.t+' · toca un ejercicio para ver la técnica, el cronómetro de descanso y tus pesos.':'Hoy es día de descanso 😴 Recupera, come bien y duerme 7-9 h.';
+  $('hoytxt').textContent=d?'Hoy toca: '+d.t+(S.todayPick&&S.todayPick.d==today()?' (elegida por ti)':S.dayMode!='cal'&&d.wd!==n.getDay()?' (la rutina del '+d.n.toLowerCase()+', sigues en orden)':'')+' · toca un ejercicio para ver la técnica, el cronómetro de descanso y tus pesos.':'Hoy es día de descanso 😴 Recupera, come bien y duerme 7-9 h.';
 }
 const dd=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
 function prog(e,ei,p){
@@ -1023,6 +1031,7 @@ function saveSleep(h){S.sleep=S.sleep||{};S.sleep[today()]=h;save();render()}
 
 // ---------- Etapa 4: rachas y logros ----------
 function streak(){if(!S.plan)return 0;const Hs=new Set(H().map(x=>x.d)),tw=new Set(S.plan.days.map(d=>d.wd));let n=0,tr=0;
+  if(S.dayMode!='cal'){let gap=0;for(let i=0;i<400;i++){if(Hs.has(dago(i))){n+=1+gap;gap=0;tr++}else{if(i==0)continue;gap++;if(gap>=3)break}}return tr?n:0}
   for(let i=0;i<400;i++){const ds=dago(i),wd=new Date(ds+'T12:00:00').getDay();
     if(Hs.has(ds)){n++;tr++}else if(!tw.has(wd))n++;else if(i==0)continue;else break}
   return tr?n:0}
@@ -1124,6 +1133,10 @@ chips('prio',[['','Ninguno'],['pecho','Pecho'],['espalda','Espalda'],['hombros',
 chips('theme',[['auto','Automático'],['light','Claro'],['dark','Oscuro']],'theme',applyTheme);
 chips('sndc',[[true,'Activados'],[false,'Apagados']],'snd');
 $('csv').onclick=exportCSV;
+if(!S.dayMode)S.dayMode='rot';
+function renderDMode(){chips('dmode',[['rot','En orden'],['cal','Por día de la semana']],'dayMode',()=>{S.todayPick=null;save();render();renderLog();renderDMode()});
+  $('dmodenote').textContent=S.dayMode=='cal'?'Cada rutina va pegada a un día (lunes, martes…). Si te atrasas, usa "📌 Hacer hoy" en la rutina que quieras.':'Hoy te toca la siguiente rutina después de la última que terminaste. Si te atrasas o descansas un día, sigues justo donde quedaste.'}
+renderDMode();
 
 
 // ---------- Pestaña Historial ----------
@@ -1134,10 +1147,10 @@ function renderHisTab(){
   const start=new Date();start.setDate(start.getDate()-((start.getDay()+6)%7)-28);
   const first=[S.cyc||today(),...H().map(x=>x.d)].sort()[0];
   let cells='';for(let i=0;i<35;i++){const d=new Date(start);d.setDate(start.getDate()+i);const ds=dstr(d),fut=ds>today(),tr=Hs.get(ds),plan=tw.has(d.getDay());
-    const cls=fut?'fut':tr?'tr':ds<first?'pre':plan&&ds<today()?'miss':'rest';cells+=`<div class="cal ${cls}${ds==today()?' td':''}" title="${ds}">${d.getDate()}</div>`}
+    const cls=fut?'fut':tr?'tr':ds<first?'pre':S.dayMode=='cal'&&plan&&ds<today()?'miss':'rest';cells+=`<div class="cal ${cls}${ds==today()?' td':''}" title="${ds}">${d.getDate()}</div>`}
   el.innerHTML=`<div class="card"><h2>📅 Tus entrenos</h2><div class="macros"><div><b>${tot}</b><br>total</div><div><b>${mo}</b><br>este mes</div><div><b>${vol>=1000?(vol/1000).toFixed(1)+' t':vol+' kg'}</b><br>levantado</div><div><b>${kc.toLocaleString('es')}</b><br>kcal</div></div>
     <div class="calg" style="margin-top:12px">${['L','M','M','J','V','S','D'].map(x=>'<div class="calh">'+x+'</div>').join('')}${cells}</div>
-    <p class="note" style="margin-top:8px"><span class="dot tr"></span> entrenaste · <span class="dot miss"></span> te tocaba y no entrenaste · <span class="dot rest"></span> descanso</p>
+    <p class="note" style="margin-top:8px"><span class="dot tr"></span> entrenaste · ${S.dayMode=='cal'?'<span class="dot miss"></span> te tocaba y no entrenaste · ':''}<span class="dot rest"></span> descanso</p>
     <p class="note">🔥 Racha: <b>${dias(streak())}</b></p></div>`;
   // comidas
   const fe=$('hfood');const fd2=[...Array(14)].map((_,i)=>dago(i)).filter(d=>((S.log||{})[d]||[]).length);
