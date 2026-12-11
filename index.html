@@ -320,7 +320,8 @@ function render(){
      const bw=document.createElement('div');bw.className='burn';bw.innerHTML=`<div class="note">🔥 Calorías quemadas: <b>${db}</b> de ~${tb} kcal (${pc}%)</div><div class="bar"><i style="width:${old}%"></i></div>`;c.appendChild(bw);
      if(old!=pc)requestAnimationFrame(()=>requestAnimationFrame(()=>{bw.querySelector('i').style.width=pc+'%'}))}
     {const row=document.createElement('div');row.className='row';row.style.margin='4px 0 6px';
-     row.innerHTML='<button class="chip" data-a="go">▶️ Empezar entreno</button><button class="chip" data-a="sh"'+(d.short?' style="background:#3b82f6;color:#fff;border-color:#3b82f6"':'')+'>⏱ Poco tiempo</button>'+(di!=td?'<button class="chip" data-a="pk">📌 Hacer hoy</button>':'');
+     row.innerHTML='<button class="chip" data-a="go">▶️ Empezar entreno</button><button class="chip" data-a="sh"'+(d.short?' style="background:#3b82f6;color:#fff;border-color:#3b82f6"':'')+'>⏱ Poco tiempo</button>'+(d.done.length||Object.keys(d.log||{}).some(k=>(d.log[k]||[]).length)?'<button class="chip" data-a="rs">↺ Desmarcar todo</button>':'')+(di!=td?'<button class="chip" data-a="pk">📌 Hacer hoy</button>':'');
+     {const rb=row.querySelector('[data-a=rs]');if(rb)rb.onclick=()=>{if(!rb.dataset.ok){rb.dataset.ok=1;rb.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{delete rb.dataset.ok;rb.textContent='↺ Desmarcar todo'},4000);return}d.done=[];d.sets={};d.log={};d.prs=[];delete d.doneDate;save();render();renderAct();renderLog();toast('Rutina desmarcada')}}
      if(di!=td)row.querySelector('[data-a=pk]').onclick=()=>{S.todayPick={d:today(),i:di};save();render();renderLog();window.scrollTo({top:0,behavior:'smooth'});toast('📌 Hoy haces '+d.t)};
      row.querySelector('[data-a=go]').onclick=()=>{const v=visIdx(d),f=v.find(i=>!d.done.includes(i));openEx(di,f==null?v[0]:f)};
      row.querySelector('[data-a=sh]').onclick=()=>{d.short=!d.short;save();render();toast(d.short?'⏱ Versión corta: 4 ejercicios en superseries':'Rutina completa')};c.appendChild(row)}
@@ -373,7 +374,7 @@ const stepGoal=()=>(({musculo:8000,grasa:10000,peso:12000})[S.goal]||10000)+(S.d
 function todayBurn(){
   const w=(S.body&&S.body.length)?S.body[S.body.length-1].w:S.wt,n=(S.steps||{})[today()]||0,sk=Math.round(n*0.04*w/70);
   const d=S.plan&&S.plan.days[todayIdx()];
-  const wk=(S.history||[]).filter(x=>x.d==today()).reduce((a,x)=>a+(x.kcal||0),0)+(d?d.done.reduce((s,ei)=>s+burn(d.ex[ei],ei,S.plan.p),0):0);
+  const wk=(S.history||[]).filter(x=>x.d==today()).reduce((a,x)=>a+(x.kcal||0),0)+(d&&(!d.doneDate||d.doneDate==today())?d.done.reduce((s,ei)=>s+burn(d.ex[ei],ei,S.plan.p),0):0);
   return {n,sk,wk,w};
 }
 function renderAct(){
@@ -412,6 +413,7 @@ function prog(e,ei,p){
 function toggleDone(di,ei,on){
   const d=S.plan.days[di],e=d.ex[ei];if(on===undefined)on=!d.done.includes(ei);
   d.done=on?[...new Set([...d.done,ei])]:d.done.filter(x=>x!=ei);
+  if(on||d.done.length)d.doneDate=d.doneDate&&d.doneDate<today()&&on?d.doneDate:(d.doneDate||today());
   if(on){const rc=rec(e,ei,S.plan.p);if(rc&&!S.loads[e])S.loads[e]={kg:rc.kg,d:today(),since:today()}}
   save();
 }
@@ -521,13 +523,15 @@ function openEx(di,ei,keep){
   $('tmm').onclick=()=>{if(T.run)T.end-=15000;else T.left=Math.max(0,T.left-15);tDraw()};
   $('tmp').onclick=()=>{if(T.run)T.end+=15000;else T.left+=15;tDraw()};
   $('trs').onclick=()=>{clearInterval(T.iv);T.run=false;T.key=di+'-'+ei;T.total=T.left=rs;tDraw()};
-  {const lst=$('setlist');if(lst)sl.forEach((s,i)=>{const r=document.createElement('div');r.className='meal';r.textContent='Serie '+(i+1)+': '+(s.kg?s.kg+' kg × ':'')+(s.reps?s.reps+' reps':'✓')+(s.pr?'  🏆 récord':'');lst.appendChild(r)})}
+  {const lst=$('setlist');if(lst)sl.forEach((s,i)=>{const r=document.createElement('div');r.className='meal';r.style.alignItems='center';const tx=document.createElement('span');tx.textContent='Serie '+(i+1)+': '+(s.kg?s.kg+' kg × ':'')+(s.reps?s.reps+' reps':'✓')+(s.pr?'  🏆 récord':'');
+    const x=document.createElement('button');x.className='chip';x.style.cssText='padding:4px 10px;flex:none';x.textContent='✕ Borrar';x.onclick=()=>{sl.splice(i,1);d.sets[ei]=sl.length;if(sl.length<pr.sets&&d.done.includes(ei))toggleDone(di,ei,false);save();toast('Serie borrada');re()};
+    r.append(tx,x);lst.appendChild(r)})}
   const so=$('setok');if(so)so.onclick=()=>{const kg=isR?0:(parseFloat(($('skg')||{}).value)||0),reps=isR?0:(parseInt(($('srp')||{}).value)||0);
     d.log=d.log||{};const L=(d.log[ei]=d.log[ei]||[]),s={kg,reps};
     if(kg>0&&reps>0){S.pr=S.pr||{};const v=e1(kg,reps),o=S.pr[e];
       if(!o||v>o.v+0.01){S.pr[e]={v:Math.round(v*10)/10,kg,reps,d:today()};if(o){s.pr=1;(d.prs=d.prs||[]).push(e);S.prCount=(S.prCount||0)+1;toast('🏆 ¡Nuevo récord en '+e+'! 1RM estimado: '+Math.round(v)+' kg',3500);snd('pr');checkAch()}}
       if(rec(e,ei,p)&&!isDeload()){const o2=S.loads[e];S.loads[e]={kg,d:today(),since:(o2&&o2.kg==kg)?(o2.since||o2.d):today()}}}
-    L.push(s);d.sets=d.sets||{};d.sets[ei]=L.length;if(L.length>=pr.sets)toggleDone(di,ei,true);save();if(!s.pr)snd('set');
+    L.push(s);d.sets=d.sets||{};d.sets[ei]=L.length;if(!d.doneDate)d.doneDate=today();if(L.length>=pr.sets)toggleDone(di,ei,true);save();if(!s.pr)snd('set');
     clearInterval(T.iv);T.run=false;T.key=di+'-'+ei;T.total=T.left=rs;if(L.length<pr.sets)tStart();re()};
   const su=$('setun');if(su)su.onclick=()=>{const L=d.log[ei];L.pop();d.sets[ei]=L.length;if(L.length<pr.sets&&d.done.includes(ei))toggleDone(di,ei,false);save();re()};
   wireExtra(di,ei,re);
@@ -569,7 +573,10 @@ function renderHist(){
     x.ex.forEach(y=>{const li=document.createElement('li');li.textContent=(y.ok?'✅ ':'❌ ')+y.e+(y.log&&y.log.length?' — '+y.log.map(s=>(s.kg?s.kg+'×':'')+s.reps).join(', '):(y.ok&&y.kg?` — ${y.kg} kg · ${y.sets}x${y.reps||'—'}`:''));ul.appendChild(li)});
     (x.notes||[]).forEach(t=>{const li=document.createElement('li');li.textContent=t;li.style.color='var(--ac)';ul.appendChild(li)});
     const sb=document.createElement('button');sb.className='ghost';sb.textContent='📤 Compartir este entreno';sb.onclick=()=>shareCard(x);
-    dt.append(sm,ul,sb);hl.appendChild(dt)});
+    const db=document.createElement('button');db.className='ghost';db.style.cssText='color:#d33;margin-left:14px';db.textContent='🗑 Borrar';
+    db.onclick=()=>{if(!db.dataset.ok){db.dataset.ok=1;db.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{delete db.dataset.ok;db.textContent='🗑 Borrar'},4000);return}
+      const k=S.history.indexOf(x);if(k>=0)S.history.splice(k,1);save();render();if(!$('v-his').classList.contains('hide'))renderHisTab();renderAct();renderLog();toast('Entreno borrado')};
+    dt.append(sm,ul,sb,db);hl.appendChild(dt)});
 }
 function renderReco(){
   weeklyAdjust();calcKcal();const a=auto(),s=a.s,el=$('reco');
@@ -898,12 +905,13 @@ function wireExtra(di,ei,re){const b=$('swb');if(!b)return;const d=S.plan.days[d
 const e1=(kg,reps)=>reps>0&&kg>0?kg*(1+reps/30):0;
 
 // ---------- fin del día ----------
-function finishDay(di){
+function finishDay(di,when){
+  const auto=!!when;when=when||today();
   const d=S.plan.days[di],p=S.plan.p,notes=[],vis=visIdx(d);let vol=0;S.e1=S.e1||{};
   const ex=vis.map(ei=>{const e=d.ex[ei],ok=d.done.includes(ei),ld=S.loads[e],pr=pres(e,ei,p),rc=rec(e,ei,p),lg=((d.log||{})[ei]||[]).filter(s=>s.kg>0||s.reps>0);
     let kg=ok&&ld?ld.kg:0;
     if(lg.length){kg=Math.max(...lg.map(s=>s.kg||0));vol+=lg.reduce((a,s)=>a+(s.kg||0)*(s.reps||0),0)*(rc&&rc.db?2:1);
-      const best=Math.max(...lg.map(s=>e1(s.kg,s.reps)));if(best>0)(S.e1[e]=S.e1[e]||[]).push({d:today(),v:Math.round(best*10)/10});
+      const best=Math.max(...lg.map(s=>e1(s.kg,s.reps)));if(best>0)(S.e1[e]=S.e1[e]||[]).push({d:when,v:Math.round(best*10)/10});
       if(rc&&kg>0&&!isDeload()){const allTop=lg.length>=pr.sets&&lg.every(s=>s.reps>=pr.hi),avg=lg.reduce((a,s)=>a+s.reps,0)/lg.length,st=(rc.db||kg<20)?1:2.5;
         if(allTop){const nk=+(kg+rc.inc).toFixed(1);S.loads[e]={kg:nk,d:today(),since:today()};notes.push('⬆️ '+e+': ¡llegaste al tope de repeticiones! Próxima vez usa '+nk+' kg')}
         else if(avg<pr.lo-1){const nk=Math.max(st,Math.round(kg*.95/st)*st);S.loads[e]={kg:nk,d:today(),since:today()};notes.push('⬇️ '+e+': baja a '+nk+' kg y domina la técnica')}
@@ -911,9 +919,10 @@ function finishDay(di){
     else if(ok&&kg)vol+=kg*pr.sets*pr.reps*(rc&&rc.db?2:1);
     return {e,ok,kg,sets:pr.sets,reps:pr.reps,log:lg}});
   const okI=vis.filter(i=>d.done.includes(i));
-  const entry={d:today(),n:d.n,t:d.t,plan:p.name,ok:okI.length,tot:vis.length,vol:Math.round(vol),kcal:okI.reduce((s,ei)=>s+burn(d.ex[ei],ei,p),0),ex,notes,prs:(d.prs||[]).length};
+  const entry={d:when,auto:auto||undefined,n:d.n,t:d.t,plan:p.name,ok:okI.length,tot:vis.length,vol:Math.round(vol),kcal:okI.reduce((s,ei)=>s+burn(d.ex[ei],ei,p),0),ex,notes,prs:(d.prs||[]).length};
   (S.history=S.history||[]).push(entry);
-  d.done=[];d.sets={};d.log={};d.prs=[];save();render();checkAch();showFinish(entry);
+  (S.history).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  d.done=[];d.sets={};d.log={};d.prs=[];delete d.doneDate;save();if(auto)return entry;render();checkAch();showFinish(entry);
 }
 function showFinish(x){const sh=$('sheet');
   $('shc').innerHTML=`<div class="shtop"><span></span><button class="ghost" id="shx">Cerrar ✕</button></div><h1 style="margin:10px 0 4px">¡Entreno terminado! 💪</h1><p class="note">${esc(x.n)} · ${esc(x.t)}</p>
@@ -1178,6 +1187,10 @@ if(S.key)$('key').placeholder='Clave guardada ✓';
 $('meta').value=S.meta||'';
 $('meta').onchange=()=>{S.meta=parseFloat($('meta').value)||0;save();const a=auto();if(!S.plan||a.p.mode!=S.plan.p.mode)generate();else{calcKcal();save();renderReco();renderLog()}};
 $('pill').onclick=()=>{if(CUR)openEx(CUR[0],CUR[1])};
+if(S.plan&&S.plan.days)S.plan.days.forEach((d,di)=>{const has=d.done.length||Object.keys(d.log||{}).some(k=>(d.log[k]||[]).length);
+  if(!has){delete d.doneDate;return}if(!d.doneDate){d.doneDate=today();return}
+  if(d.doneDate<today()){if(d.done.length)finishDay(di,d.doneDate);else{d.done=[];d.sets={};d.log={};delete d.doneDate}}});
+save();
 if(!S.plan||!S.plan.p||!S.plan.p.name||S.plan.v!==2)generate();else{render();renderReco()}
 renderChipsDays();
 renderLog();renderBody();renderMeas();checkAch(true);
