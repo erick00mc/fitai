@@ -64,7 +64,12 @@ a.ghost{color:var(--ac);text-decoration:none;font-size:14px}
 .achg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .ach{text-align:center;padding:10px 4px;border-radius:12px;background:var(--bg);opacity:.35;filter:grayscale(1)}.ach.on{opacity:1;filter:none;background:var(--ac2)}
 .ach span{font-size:26px;display:block}.ach small{font-size:11px;line-height:1.2;display:block;margin-top:4px}
-nav button{font-size:11px}
+nav button{font-size:10px;padding:4px 0}nav button span{font-size:20px}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.calh{font-size:11px;color:var(--mu)}
+.cal{padding:8px 0;border-radius:8px;font-size:13px;background:var(--bg)}
+.cal.tr{background:var(--ac);color:#fff;font-weight:700}.cal.miss{background:transparent;border:1px dashed var(--mu);color:var(--mu)}.cal.fut,.cal.pre{opacity:.3}.cal.td{outline:2px solid var(--tx)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle;background:var(--bg);border:1px solid var(--bd)}.dot.tr{background:var(--ac);border-color:var(--ac)}.dot.miss{border:1px dashed var(--mu)}
 details{border-bottom:1px solid var(--bd);padding:10px 0;font-size:14px}details:last-child{border:0}
 summary{cursor:pointer}details ul{margin:8px 0 0;padding-left:18px;color:var(--mu);font-size:13px}
 .bar{height:12px;background:var(--bd);border-radius:6px;overflow:hidden;margin:8px 0}
@@ -94,8 +99,6 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 </div>
 <div id="reco"></div>
 <div id="plan"></div>
-<div id="hist"></div>
-<div id="prs"></div>
 </div>
 
 <div id="v-com" class="hide">
@@ -143,6 +146,11 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <div id="bhist"></div></div>
 </div>
 
+<div id="v-his" class="hide">
+<h1>📅 Historial</h1><p class="sub">Todo lo que has hecho: entrenos, récords, comidas y actividad.</p>
+<div id="hcal"></div><div id="hist"></div><div id="prs"></div><div id="hfood"></div><div id="hact"></div>
+</div>
+
 <div id="v-coa" class="hide">
 <h1>🤖 Coach</h1><p class="sub">Tu resumen, tus logros y un entrenador que conoce tus datos.</p>
 <div id="wrev"></div><div id="musc"></div><div id="achv"></div><div id="chat"></div>
@@ -183,6 +191,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <button data-t="rut" class="on"><span>🏋️</span>Rutina</button>
 <button data-t="com"><span>🍽️</span>Comida</button>
 <button data-t="cue"><span>📊</span>Cuerpo</button>
+<button data-t="his"><span>📅</span>Historial</button>
 <button data-t="coa"><span>🤖</span>Coach</button>
 <button data-t="per"><span>👤</span>Perfil</button>
 </nav>
@@ -1116,10 +1125,39 @@ chips('theme',[['auto','Automático'],['light','Claro'],['dark','Oscuro']],'them
 chips('sndc',[[true,'Activados'],[false,'Apagados']],'snd');
 $('csv').onclick=exportCSV;
 
+
+// ---------- Pestaña Historial ----------
+function renderHisTab(){
+  const el=$('hcal');if(!el)return;const Hs=new Map(H().map(x=>[x.d,x])),tw=S.plan?new Set(S.plan.days.map(d=>d.wd)):new Set();
+  const tot=H().length,mo=H().filter(x=>x.d.slice(0,7)==today().slice(0,7)).length,vol=H().reduce((a,x)=>a+(x.vol||0),0),kc=H().reduce((a,x)=>a+(x.kcal||0),0);
+  // calendario de 5 semanas (lunes a domingo)
+  const start=new Date();start.setDate(start.getDate()-((start.getDay()+6)%7)-28);
+  const first=[S.cyc||today(),...H().map(x=>x.d)].sort()[0];
+  let cells='';for(let i=0;i<35;i++){const d=new Date(start);d.setDate(start.getDate()+i);const ds=dstr(d),fut=ds>today(),tr=Hs.get(ds),plan=tw.has(d.getDay());
+    const cls=fut?'fut':tr?'tr':ds<first?'pre':plan&&ds<today()?'miss':'rest';cells+=`<div class="cal ${cls}${ds==today()?' td':''}" title="${ds}">${d.getDate()}</div>`}
+  el.innerHTML=`<div class="card"><h2>📅 Tus entrenos</h2><div class="macros"><div><b>${tot}</b><br>total</div><div><b>${mo}</b><br>este mes</div><div><b>${vol>=1000?(vol/1000).toFixed(1)+' t':vol+' kg'}</b><br>levantado</div><div><b>${kc.toLocaleString('es')}</b><br>kcal</div></div>
+    <div class="calg" style="margin-top:12px">${['L','M','M','J','V','S','D'].map(x=>'<div class="calh">'+x+'</div>').join('')}${cells}</div>
+    <p class="note" style="margin-top:8px"><span class="dot tr"></span> entrenaste · <span class="dot miss"></span> te tocaba y no entrenaste · <span class="dot rest"></span> descanso</p>
+    <p class="note">🔥 Racha: <b>${dias(streak())}</b></p></div>`;
+  // comidas
+  const fe=$('hfood');const fd2=[...Array(14)].map((_,i)=>dago(i)).filter(d=>((S.log||{})[d]||[]).length);
+  fe.innerHTML='<div class="card"><h2>🍽️ Comidas</h2>'+(fd2.length?'':'<p class="note">Aún no hay comidas registradas.</p>')+'<div id="hfl"></div></div>';
+  fd2.forEach(d=>{const L=S.log[d],k=Math.round(L.reduce((a,m)=>a+(+m.kcal||0),0)),pr=Math.round(L.reduce((a,m)=>a+(+m.p||0),0)),ok=Math.abs(k-S.kcal)<=S.kcal*0.1;
+    const dt=document.createElement('details'),sm=document.createElement('summary'),ul=document.createElement('ul');
+    sm.textContent=`${d} · ${k} kcal ${ok?'✅':k<S.kcal?'⬇️':'⬆️'} · ${pr} g prot${pr>=protT()*0.9?' ✅':''}`;
+    L.forEach(m=>{const li=document.createElement('li');li.textContent=m.name+' — '+m.kcal+' kcal';ul.appendChild(li)});dt.append(sm,ul);$('hfl').appendChild(dt)});
+  // actividad diaria
+  const ae=$('hact'),days=[...Array(14)].map((_,i)=>dago(i)).filter(d=>(S.steps||{})[d]!=null||(S.sleep||{})[d]||(S.water||{})[d]);
+  const mx=Math.max(stepGoal(),...days.map(d=>(S.steps||{})[d]||0));
+  ae.innerHTML='<div class="card"><h2>👟 Pasos, sueño y agua</h2>'+(days.length?days.map(d=>{const st=(S.steps||{})[d]||0,sl=(S.sleep||{})[d],wa=(S.water||{})[d];
+    return `<div style="margin:8px 0"><div class="note">${d} · <b>${st.toLocaleString('es')}</b> pasos${st>=stepGoal()?' ✅':''}${sl?' · 😴 '+sl+' h':''}${wa?' · 💧 '+wa+' vasos':''}</div><div class="bar" style="height:8px;margin:4px 0"><i style="width:${st/mx*100}%"></i></div></div>`}).join(''):'<p class="note">Aún no hay datos.</p>')+'</div>';
+  renderHist();renderPR();
+}
+
 // ---------- Nav ----------
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));
-  ['rut','com','cue','coa','per'].forEach(t=>$('v-'+t).classList.toggle('hide',t!=b.dataset.t));if(b.dataset.t=='coa')renderCoach();
+  ['rut','com','cue','his','coa','per'].forEach(t=>$('v-'+t).classList.toggle('hide',t!=b.dataset.t));if(b.dataset.t=='coa')renderCoach();if(b.dataset.t=='his')renderHisTab();
   window.scrollTo(0,0);renderReco();renderLog();renderAct();
 });
 $('age').value=S.age;$('ht').value=S.ht;$('act').value=String(S.act);if(!$('act').value)$('act').value='1.55';
