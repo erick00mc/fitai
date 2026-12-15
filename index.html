@@ -1109,7 +1109,8 @@ const aiAvail=()=>!!((window.claude&&window.claude.use)||S.key);
 function ctxTxt(){const s=stats(),a=auto(),L=(S.body||[]).slice(-1)[0],t=target();
   const last=H().slice(-6).map(x=>`${x.d} ${x.t}: ${x.ok}/${x.tot} ejercicios, ${x.vol} kg; `+(x.ex||[]).filter(y=>y.ok).map(y=>y.e+(y.log&&y.log.length?' ['+y.log.map(s=>s.kg+'x'+s.reps).join(',')+']':y.kg?' '+y.kg+'kg':'')).join('; ')).join('\n');
   const prs=Object.entries(S.pr||{}).sort((x,y)=>y[1].v-x[1].v).slice(0,6).map(([e,r])=>`${e}: ${r.kg}x${r.reps} (1RM ~${Math.round(r.v)})`).join('; ');
-  return `DATOS DEL USUARIO (FitAI):
+  return `Fecha de hoy: ${today()}.
+DATOS DEL USUARIO (FitAI):
 Sexo: ${S.sex=='m'?'mujer':'hombre'}, edad ${S.age}, estatura ${S.ht} cm. ${L?'Peso '+L.w+' kg'+(L.fat?', grasa '+L.fat+'%':''):''}${s?', masa magra '+s.lean.toFixed(1)+' kg, FFMI '+s.ffmi.toFixed(1):''}.
 Objetivo: ${({musculo:'más músculo',grasa:'menos grasa',peso:'bajar peso'})[S.goal]}${t?', peso meta '+t.m+' kg':''}. Nivel: ${a.lvl}. Entrena en ${S.place=='gym'?'gimnasio':'casa'}, ${S.days} días por semana.
 Plan: ${S.plan?S.plan.p.name+' — '+S.plan.days.map(d=>d.n+': '+d.t).join(', '):''}${S.prio?'. Músculo prioritario: '+S.prio:''}.${isDeload()?' Esta semana es de descarga.':''}
@@ -1119,7 +1120,9 @@ Récords: ${prs||'ninguno'}
 Pasos hoy: ${(S.steps||{})[today()]||0}. Sueño anoche: ${(S.sleep||{})[today()]||'sin dato'} h. Racha: ${streak()} días.
 ${measInsight()}`}
 const SYS='Eres el coach personal de la app FitAI. Hablas español latino, cercano y motivador, y respondes corto y práctico (máximo ~150 palabras, con viñetas si ayudan). Usa los datos del usuario. Basa tus consejos en entrenamiento con evidencia (sobrecarga progresiva, volumen, descanso, proteína, sueño). No diagnostiques: ante dolor fuerte, lesión o síntomas médicos, recomienda ver a un profesional de salud.';
-async function askAI(msgs){const arr=msgs.map(m=>({role:m.role,content:m.content}));arr[0]={role:'user',content:SYS+'\n\n'+ctxTxt()+'\n\nMensaje del usuario: '+arr[0].content};
+async function askAI(msgs){const arr=msgs.map(m=>({role:m.role,content:m.content}));
+  {const lu=arr[arr.length-1],ds=findDate(lu.content);if(ds)lu.content+=dayCtx(ds)+'\n\n(Analiza ese día con estos datos: qué hice bien y qué mejorar en comida, entrenamiento, pasos, sueño y agua, con acciones concretas para mañana. Si faltan datos, dilo.)'}
+  arr[0]={role:'user',content:SYS+'\n\n'+ctxTxt()+'\n\nMensaje del usuario: '+arr[0].content};
   if(window.claude&&window.claude.use){const sample=await window.claude.use('sample');if(sample)return (await sample(arr,{modelTier:'default',cache:false})).text}
   if(!S.key)throw new Error('nokey');
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':S.key,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:700,messages:arr})});
@@ -1128,7 +1131,7 @@ function renderChat(){const el=$('chat');const C=S.chat||[];
   el.innerHTML='<div class="card"><h2>🤖 Pregúntale al coach</h2><div id="chl"></div><div class="chips" id="chq" style="margin:8px 0"></div><textarea id="cht" rows="2" placeholder="Ej: ¿Qué hago si me duele el hombro en press?"></textarea><button class="main" id="chs">Enviar</button>'+
     (aiAvail()?'':'<p class="note">Fuera de Claude, el coach necesita tu clave de API de Anthropic (Perfil).</p>')+(C.length?'<button class="ghost" id="chc">Borrar conversación</button>':'')+'</div>';
   const l=$('chl');C.slice(-20).forEach(m=>{const b=document.createElement('div');b.className='bub '+(m.role=='user'?'me':'ai');b.textContent=m.content;l.appendChild(b)});
-  ['¿Qué ajusto en mi rutina?','¿Cómo voy con mi meta?','Ideas de cena alta en proteína'].forEach(q=>{const b=document.createElement('button');b.className='chip';b.style.fontSize='13px';b.textContent=q;b.onclick=()=>askCoach(q);$('chq').appendChild(b)});
+  ['Analiza cómo me fue ayer','Analiza cómo me fue hoy','¿Qué ajusto en mi rutina?','¿Cómo voy con mi meta?'].forEach(q=>{const b=document.createElement('button');b.className='chip';b.style.fontSize='13px';b.textContent=q;b.onclick=()=>askCoach(q);$('chq').appendChild(b)});
   $('chs').onclick=()=>{const q=$('cht').value.trim();if(q)askCoach(q)};
   if($('chc'))$('chc').onclick=()=>{S.chat=[];save();renderChat()}}
 let CHB=false;
@@ -1205,11 +1208,14 @@ function openDay(ds){
   const f=new Date(ds+'T12:00:00').toLocaleDateString('es-CR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const sum=k=>Math.round(L.reduce((a,m)=>a+(+m[k]||0),0));
   let h=`<div class="shtop"><button class="ghost" id="shx">‹ Volver</button><span></span></div><h1 style="margin:6px 0 2px">${esc(f.charAt(0).toUpperCase()+f.slice(1))}</h1>`;
+  h+='<div class="card" style="border-color:var(--ac)"><h2>📋 Resumen del día</h2><div id="drep"></div><button class="main" id="dai">🤖 Que el coach analice este día</button></div>';
   h+='<div class="card"><h2>🏋️ Entreno</h2>'+(E.length?'':'<p class="note">'+(ds==today()?'Aún no has terminado tu entreno de hoy.':'No entrenaste este día.')+'</p>')+'<div id="dtr"></div></div>';
   h+=`<div class="card"><h2>🍽️ Comidas</h2>${L.length?`<div class="macros"><div><b>${sum('kcal')}</b><br>kcal</div><div><b>${sum('p')}</b> g<br>prot</div><div><b>${sum('c')}</b> g<br>carb</div><div><b>${sum('f')}</b> g<br>grasa</div></div><div id="dfl"></div>`:'<p class="note">No registraste comidas este día.</p>'}</div>`;
   h+=`<div class="card"><h2>👟 Actividad</h2>${st!=null||sl||wa||cr?`<div class="meal"><span>Pasos</span><b>${st!=null?st.toLocaleString('es')+(st>=stepGoal()?' ✅':''):'—'}</b></div><div class="meal"><span>Sueño</span><b>${sl?sl+' h':'—'}</b></div><div class="meal"><span>Agua</span><b>${wa?wa+' vasos':'—'}</b></div><div class="meal"><span>Creatina</span><b>${cr?'✓':'—'}</b></div>`:'<p class="note">Sin datos de actividad.</p>'}</div>`;
   if(B||M)h+=`<div class="card"><h2>📊 Cuerpo</h2>${B?`<div class="meal"><span>Peso</span><b>${B.w} kg${B.fat?' · '+B.fat+'% grasa':''}</b></div>`:''}${M?MZ.filter(([k])=>M[k]).map(([k,t])=>`<div class="meal"><span>${t}</span><b>${M[k]} cm</b></div>`).join(''):''}</div>`;
   $('shc').innerHTML=h;
+  {const rp=$('drep');dayReport(ds).forEach(([ok,t])=>{const d=document.createElement('div');d.className='meal';d.textContent=(ok===true?'✅ ':ok===false?'⚠️ ':'• ')+t;rp.appendChild(d)});
+   $('dai').onclick=()=>{closeEx();askCoach('Analiza cómo me fue el '+f+' ('+ds+')')}}
   const tr=$('dtr');E.forEach(x=>{const c=document.createElement('div');c.style.cssText='padding:8px 0;border-bottom:1px solid var(--bd)';
     const t=document.createElement('b');t.textContent=lbl(x.t)+' · '+x.ok+'/'+x.tot+' ejercicios';
     const s=document.createElement('div');s.className='note';s.textContent=(x.vol||0).toLocaleString('es')+' kg de volumen · 🔥 '+(x.kcal||0)+' kcal'+(x.prs?' · 🏆 '+x.prs+' récord'+(x.prs>1?'s':''):'');
@@ -1219,6 +1225,38 @@ function openDay(ds){
     const b=document.createElement('button');b.className='ghost';b.textContent='📤 Compartir';b.onclick=()=>shareCard(x);c.append(t,s,ul,b);tr.appendChild(c)});
   const fl=$('dfl');if(fl)L.forEach(m=>{const r=document.createElement('div');r.className='meal';const a=document.createElement('span'),b=document.createElement('span');a.textContent=m.name;b.textContent=m.kcal+' kcal · '+(m.p||0)+' g P';r.append(a,b);fl.appendChild(r)});
   const sh=$('sheet');sh.classList.remove('hide');document.body.style.overflow='hidden';sh.scrollTop=0;$('shx').onclick=closeEx}
+
+// ---------- Análisis de un día ----------
+function pastDate(day,mo){const n=new Date();let y=n.getFullYear(),m=mo==null?n.getMonth():mo;
+  let d=new Date(y,m,day,12);if(mo==null&&d>n)d=new Date(y,m-1,day,12);if(d>n)d=new Date(y-1,m,day,12);return dstr(d)}
+function findDate(q){const s=String(q).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  let m=s.match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
+  if(/\banteayer\b/.test(s))return dago(2);if(/\bayer\b/.test(s))return dago(1);if(/\bhoy\b/.test(s))return today();
+  const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  m=s.match(/\b(\d{1,2})\s*(?:de\s*)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/);
+  if(m)return pastDate(+m[1],m[2]=='setiembre'?8:MES.indexOf(m[2]));
+  m=s.match(/\b(\d{1,2})\/(\d{1,2})\b/);if(m)return pastDate(+m[1],+m[2]-1);
+  m=s.match(/\b(?:el|dia)\s+(\d{1,2})\b/);if(m&&+m[1]>=1&&+m[1]<=31)return pastDate(+m[1],null);
+  const WDN=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+  for(let i=0;i<7;i++)if(new RegExp('\\b'+WDN[i]+'\\b').test(s))for(let k=0;k<7;k++){const d=dago(k);if(new Date(d+'T12:00:00').getDay()==i)return d}
+  return null}
+function dayCtx(ds){const E=H().filter(x=>x.d==ds),L=(S.log||{})[ds]||[],B=(S.body||[]).find(b=>b.d==ds),M=(S.meas||[]).find(m=>m.d==ds),sum=k=>Math.round(L.reduce((a,m)=>a+(+m[k]||0),0));
+  const wd=new Date(ds+'T12:00:00').toLocaleDateString('es-CR',{weekday:'long',day:'numeric',month:'long'}),st=(S.steps||{})[ds];
+  return `\n\nDETALLE DEL DÍA ${ds} (${wd}):
+Entreno: ${E.length?E.map(x=>lbl(x.t)+': '+x.ok+'/'+x.tot+' ejercicios, '+(x.vol||0)+' kg de volumen, '+(x.kcal||0)+' kcal. '+(x.ex||[]).map(y=>(y.ok?'✓ ':'✗ ')+y.e+(y.log&&y.log.length?' ['+y.log.map(z=>z.kg+'kg x'+z.reps).join(', ')+']':y.kg?' '+y.kg+' kg':'')).join('; ')+(x.notes&&x.notes.length?'. Ajustes: '+x.notes.join('; '):'')).join(' | '):'no registró entreno'}
+Comidas: ${L.length?L.map(m=>m.name+' ('+m.kcal+' kcal, P'+(m.p||0)+' C'+(m.c||0)+' G'+(m.f||0)+')').join('; ')+'. TOTAL: '+sum('kcal')+' kcal, '+sum('p')+' g proteína, '+sum('c')+' g carbohidratos, '+sum('f')+' g grasa':'no registró comidas'}. Metas diarias: ~${S.kcal} kcal y ${protT()} g de proteína.
+Pasos: ${st!=null?st:'sin dato'} (meta ${stepGoal()}). Sueño: ${(S.sleep||{})[ds]||'sin dato'} h. Agua: ${(S.water||{})[ds]||0} vasos (meta ${waterT()}). Creatina: ${(S.crea||{})[ds]?'sí':'no'}.${B?' Peso ese día: '+B.w+' kg'+(B.fat?', '+B.fat+'% grasa':'')+'.':''}${M?' Medidas: '+MZ.filter(([k])=>M[k]).map(([k,t])=>t+' '+M[k]+' cm').join(', ')+'.':''}`}
+function dayReport(ds){const E=H().filter(x=>x.d==ds),L=(S.log||{})[ds]||[],r=[],sum=k=>Math.round(L.reduce((a,m)=>a+(+m[k]||0),0));
+  if(E.length)E.forEach(x=>{r.push([x.ok>=x.tot,`Entreno de ${lbl(x.t)}: ${x.ok} de ${x.tot} ejercicios`+(x.ok<x.tot?` — te faltaron ${x.tot-x.ok}.`:' — ¡completo!')]);if(x.prs)r.push([true,`🏆 ${x.prs} récord${x.prs>1?'s':''} nuevo${x.prs>1?'s':''}`])});
+  else if(ds<today())r.push([null,'Día sin entreno registrado (si fue descanso, perfecto).']);
+  if(L.length){const k=sum('kcal'),p=sum('p'),t=S.kcal,pt=protT();
+    r.push([Math.abs(k-t)<=t*0.1,`Calorías: ${k} de ~${t}`+(k<t*0.9?` — comiste ${t-k} menos de lo que necesitas para tu objetivo.`:k>t*1.1?` — te pasaste por ${k-t}.`:' — en tu meta.')]);
+    r.push([p>=pt*0.9,`Proteína: ${p} de ${pt} g`+(p<pt*0.9?` — te faltaron ${pt-p} g: suma pechuga, atún, huevos, yogur griego o un batido.`:' — ¡bien!')])}
+  else r.push([null,'No registraste comidas: así no puedo evaluar tu dieta de ese día.']);
+  const st=(S.steps||{})[ds];if(st!=null)r.push([st>=stepGoal(),`Pasos: ${st.toLocaleString('es')} de ${stepGoal().toLocaleString('es')}`+(st<stepGoal()?` — faltaron ~${Math.ceil((stepGoal()-st)/100)} min de caminata.`:'')]);
+  const sl=(S.sleep||{})[ds];if(sl)r.push([sl>=7,`Sueño: ${sl} h`+(sl<7?' — intenta llegar a 7-9 h, ahí es cuando creces.':'')]);
+  const wa=(S.water||{})[ds];if(wa!=null)r.push([wa>=waterT(),`Agua: ${wa} de ${waterT()} vasos`]);
+  return r}
 
 // ---------- Nav ----------
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
