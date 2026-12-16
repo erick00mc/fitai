@@ -172,7 +172,7 @@ img.pv{width:100%;border-radius:12px;margin-top:10px;max-height:240px;object-fit
 <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off">
 <button class="ghost" id="keysave">Guardar clave</button>
 </div>
-<div class="card"><h2>⚙️ Preferencias</h2><label>Tema</label><div class="chips" id="theme"></div><label>Sonidos y vibración</label><div class="chips" id="sndc"></div><button class="ghost" id="csv" style="margin-top:8px">📊 Exportar mis datos a Excel (CSV)</button></div>
+<div class="card"><h2>⚙️ Preferencias</h2><label>Tema</label><div class="chips" id="theme"></div><label>Sonidos y vibración</label><div class="chips" id="sndc"></div><button class="ghost" id="csv" style="margin-top:8px">📊 Exportar mis datos a Excel (CSV)</button><br><button class="ghost" id="updb">🔄 Buscar actualización</button> <span class="note" id="verl"></span></div>
 <div class="card"><h2>Respaldo</h2>
 <p class="note" id="bkinfo"></p>
 <button class="main" id="bkfile">💾 Guardar respaldo (iCloud / Archivos)</button>
@@ -1257,6 +1257,18 @@ function dayReport(ds){const E=H().filter(x=>x.d==ds),L=(S.log||{})[ds]||[],r=[]
   const sl=(S.sleep||{})[ds];if(sl)r.push([sl>=7,`Sueño: ${sl} h`+(sl<7?' — intenta llegar a 7-9 h, ahí es cuando creces.':'')]);
   const wa=(S.water||{})[ds];if(wa!=null)r.push([wa>=waterT(),`Agua: ${wa} de ${waterT()} vasos`]);
   return r}
+
+
+// ---------- Actualizaciones ----------
+const APP_VER='2026.12.15-3';
+function showUpd(){if($('updbar'))return;const b=document.createElement('div');b.id='updbar';b.className='toast';b.style.cssText+='display:flex;gap:10px;align-items:center;cursor:pointer';
+  b.innerHTML='<span>🔄 Hay una versión nueva de FitAI</span><b style="text-decoration:underline">Actualizar</b>';b.onclick=()=>location.replace(location.pathname+'?v='+Date.now());document.body.appendChild(b)}
+async function checkUpd(manual){if(!/github\.io$/.test(location.hostname)){if(manual)toast('Esta copia se actualiza sola dentro de Claude');return}
+  try{const t=await (await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'})).text(),m=t.match(/APP_VER='([^']+)'/);
+    if(m&&m[1]!=APP_VER)showUpd();else if(manual)toast('✅ Ya tienes la versión más reciente ('+APP_VER+')')}catch(e){if(manual)toast('Sin conexión: intenta más tarde')}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')checkUpd()});
+setTimeout(checkUpd,1500);
+$('verl').textContent='Versión '+APP_VER;$('updb').onclick=()=>checkUpd(true);
 
 // ---------- Nav ----------
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
